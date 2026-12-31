@@ -1,0 +1,413 @@
+openapi: 3.1.0
+info:
+  title: Open Wallet
+  version: 0.1.0
+  description: |
+    Same-origin browser requests use a Secure, HttpOnly, SameSite=Strict cookie.
+    All POST requests require application/json. Send {} for empty commands.
+    Bearer tokens are for paired devices or scoped MCP reads only.
+    IDs are UUIDs, dates YYYY-MM-DD and exact decimal values JSON strings.
+    Errors are {error: string}; 400 invalid, 401 expired, 403 denied,
+    404 missing, 409 conflict, 429 throttled. Never retry a write with a new ID
+    until its previous result has been established.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: __Host-wallet}
+    token: {type: http, scheme: bearer}
+  parameters:
+    space: &space
+      name: space
+      in: query
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    OK: &ok
+      description: Operation succeeded.
+      content:
+        application/json:
+          schema: {type: object}
+    Code: &code
+      description: One-time display of the new code or grant.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties: {code: {type: string}}
+  schemas:
+    Decimal: &amount
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]+)?$'
+    Credentials: &credentials
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password, minLength: 12}
+        code: {type: string, description: Required for registration only}
+    Transaction: &entry
+      type: object
+      required: [id, account, kind, amount, date]
+      properties:
+        id: &uuid {type: string, format: uuid}
+        account: *uuid
+        date: &date {type: string, format: date}
+        amount: *amount
+        kind: {type: string, enum: [income, expense, fee, tax, buy, sell, units-in, units-out, dividend, interest, transfer, transfer-in, transfer-out, adjust-up, adjust-down]}
+        category: &text {type: string}
+        note: *text
+        symbol: *text
+        quantity: *amount
+        euro: *amount
+        to: *uuid
+        received: *amount
+    Import:
+      type: object
+      required: [account, data]
+      properties:
+        account: *uuid
+        data: {type: string, contentEncoding: base64}
+        skip: {type: array, items: {type: integer, minimum: 0}}
+        confirm: {type: string, description: Required for commit. Return exactly the token from preview.}
+        options:
+          type: object
+          properties:
+            provider: {type: string, enum: [auto, csv, scalable, revolut, trade-republic]}
+            delimiter: *text
+            decimal: *text
+            dateFormat: *text
+            columns: {type: object, additionalProperties: {type: string}}
+    Report:
+      type: object
+      required: [date, worth, savings, income, expenses, trend, warnings, incomplete, budgets, goals]
+      properties:
+        date: *date
+        worth: *amount
+        savings: *amount
+        income: *amount
+        expenses: *amount
+        incomplete: {type: boolean}
+        warnings: {type: array, items: *text}
+        news:
+          type: object
+          description: Current English news for positive holdings on the report date. Omitted without holdings and for MCP grants.
+          required: [status, keywords, items]
+          properties:
+            status: {type: string, description: Empty when all feeds are available.}
+            keywords:
+              type: object
+              description: Custom terms by held symbol in the selected space. Empty in personal reports.
+              additionalProperties: *text
+            items:
+              type: array
+              maxItems: 6
+              description: Matching links from the last seven days, newest first.
+              items:
+                type: object
+                required: [title, link, source, published, symbols]
+                properties:
+                  title: *text
+                  link: {type: string, format: uri, pattern: '^https://'}
+                  source: *text
+                  published: {type: string, format: date-time}
+                  symbols: {type: array, minItems: 1, items: *text}
+        trend:
+          type: array
+          items: {type: object, properties: {date: *date, worth: *amount, incomplete: {type: boolean}, stale: {type: boolean}}}
+        accounts:
+          type: array
+          description: Not included for MCP grants.
+          items:
+            type: object
+            properties:
+              id: *uuid
+              name: *text
+              kind: *text
+              currency: *text
+              balance: *amount
+              value: *amount
+              share: *amount
+              gain:
+                type: string
+                pattern: '^-?[0-9]+(\.[0-9]+)?$'
+                description: Brokerage and asset accounts only. EUR value minus opening balance and net transfers, at this share.
+              units: {type: object}
+              quotes: {type: object}
+              scalable:
+                type: object
+                description: Optional latest broker snapshot on or before the report date. Value already includes cash and ownership.
+                properties:
+                  fetched: {type: string, format: date-time}
+                  valued: {type: [string, "null"], format: date-time}
+                  invested: *amount
+                  holdings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: *text
+                        symbol: *text
+                        units: *amount
+                        value: {type: [string, "null"]}
+                        currency: *text
+                        outdated: {type: boolean}
+        budgets:
+          type: array
+          items: {type: object, properties: {category: *text, limit: *amount, spent: *amount}}
+        goals:
+          type: array
+          items: {type: object, properties: {name: *text, target: *amount, saved: *amount, due: {type: [string, "null"], format: date}}}
+paths:
+  /register:
+    post:
+      summary: Redeem bootstrap or invitation, create private space and set cookie
+      security: []
+      requestBody: &login {required: true, content: {application/json: {schema: *credentials}}}
+      responses: &success {"200": *ok}
+  /login:
+    post:
+      summary: Set browser session cookie for 24 hours
+      security: []
+      requestBody: *login
+      responses: *success
+  /logout:
+    post: {summary: End cookie session, responses: *success}
+  /passkeys:
+    get:
+      summary: Passkeys of the signed-in browser user (id base64url, name, created, used)
+      responses: {"200": {description: Array of records, content: {application/json: {schema: {type: array, items: {type: object}}}}}}
+  /passkeys/register/begin:
+    post:
+      summary: WebAuthn creation options for a new discoverable passkey; the relying party is the request Origin's host (HTTPS, or http://localhost)
+      requestBody: &empty {required: true, content: {application/json: {schema: {type: object}}}}
+      responses: &ceremony
+        "200":
+          description: Pass options.publicKey to navigator.credentials and return token with the result within five minutes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, options]
+                properties: {token: {type: string}, options: {type: object}}
+  /passkeys/register/finish:
+    post:
+      summary: Store the attested passkey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, credential]
+              properties: {token: {type: string}, name: {type: string, maxLength: 60}, credential: {type: object, description: PublicKeyCredential JSON with base64url fields}}
+      responses: *success
+  /passkeys/login/begin:
+    post:
+      summary: WebAuthn request options for a discoverable passkey sign-in (throttled)
+      security: []
+      requestBody: *empty
+      responses: *ceremony
+  /passkeys/login/finish:
+    post:
+      summary: Verify the assertion and set the browser session cookie for 24 hours; 401 if not accepted
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, credential]
+              properties: {token: {type: string}, credential: {type: object}}
+      responses: *success
+  /passkeys/delete:
+    post:
+      summary: Remove one of your passkeys
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: string}}}}}}
+      responses: *success
+  /me:
+    get:
+      summary: Current username and spaces (id, name, role, private, zone); browser also receives grants
+      security: &clients [{session: []}, {token: []}]
+      responses: *success
+  /invite:
+    post: {summary: Issue a 24-hour registration invitation as administrator, responses: {"200": *code}}
+  /code:
+    post: {summary: Create a single-use five-minute pairing code, responses: {"200": *code}}
+  /pair:
+    post:
+      summary: Redeem a pairing code for a 90-day device token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [code], properties: {code: *text}}
+      responses:
+        "200":
+          description: Confirm username before storing token.
+          content:
+            application/json:
+              schema: {type: object, required: [token, username], properties: {token: *text, username: *text}}
+  /mcp:
+    post:
+      summary: Create a 30-day grant limited to the specified space
+      parameters: [*space]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {details: {type: boolean, default: false}}}}}}
+      responses: {"200": *code}
+  /revoke:
+    post:
+      summary: Revoke own grant
+      requestBody: &idBody {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: *uuid}}}}}
+      responses: *success
+  /spaces:
+    post:
+      summary: Create shared space; returns id
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [name], properties: {name: *text, zone: *text}}}}}
+      responses: *success
+  /members:
+    parameters: [*space]
+    get: {summary: List usernames and roles, responses: &list {"200": {description: Array of records, content: {application/json: {schema: {type: array, items: {type: object}}}}}}}
+    post:
+      summary: Change membership as a shared-space owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [username, role], properties: {username: *text, role: {enum: [viewer, editor, owner, remove]}}}
+      responses: *success
+  /report:
+    get:
+      summary: Historical net worth and monthly savings; current goal allocations
+      security: *clients
+      parameters:
+        - {name: space, in: query, required: true, description: Space UUID or personal (not MCP), schema: *text}
+        - {name: date, in: query, schema: *date}
+      responses:
+        "200":
+          description: Check incomplete and warnings before displaying totals.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Report'}}}
+  /accounts:
+    post:
+      summary: Create account with opening balance; shares required for shared spaces
+      parameters: [*space]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind, currency, opening, date]
+              properties:
+                name: *text
+                kind: {enum: [cash, brokerage, asset, debt]}
+                currency: *text
+                opening: *amount
+                date: *date
+                shares: &shares {type: object, additionalProperties: *amount}
+      responses: *success
+  /splits:
+    post:
+      summary: Set effective ownership as username to percent totaling 100
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [account, date, shares], properties: {account: *uuid, date: *date, shares: *shares}}}}}
+      responses: *success
+  /transactions:
+    parameters: [*space]
+    get:
+      summary: Up to 50 entries newest first; MCP requires explicit detail permission
+      security: *clients
+      parameters: [{in: query, name: offset, schema: {type: integer, default: 0, minimum: 0}}]
+      responses:
+        "200":
+          description: Account IDs with native amounts
+          content: {application/json: {schema: {type: object, properties: {transactions: {type: array, items: *entry}}}}}
+    post:
+      summary: Append positive amount with client UUID; retry exact payload only. For transfer supply to and received.
+      security: *clients
+      description: Web and iPhone only. Trades require symbol and quantity. For units-in or units-out use symbol, quantity and amount "0".
+      requestBody: {required: true, content: {application/json: {schema: *entry}}}
+      responses: *success
+  /delete:
+    post: {summary: Delete manual entry or linked outgoing transfer, parameters: [*space], requestBody: *idBody, responses: *success}
+  /budgets:
+    post:
+      summary: Set EUR limit by category and calendar month
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [date, category, limit], properties: {date: *date, category: *text, limit: *amount}}}}}
+      responses: *success
+  /goals:
+    post:
+      summary: Set target and current allocation in EUR by name
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [name, target, saved], properties: {name: *text, target: *amount, saved: *amount, due: *date}}}}}
+      responses: *success
+  /news-keywords:
+    post:
+      summary: Set local news matching terms for a symbol (web owners and editors)
+      parameters: [*space]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol, keywords]
+              properties:
+                symbol: {type: string, pattern: '^[A-Z0-9][A-Z0-9._-]{0,39}$'}
+                keywords:
+                  type: string
+                  description: Comma-separated phrases of at least three characters each, up to 200 bytes total. Empty clears the terms.
+      responses: *success
+  /prices:
+    post:
+      summary: Record manual unit price or FX rate in EUR per currency unit
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [symbol, price, currency, date], properties: {symbol: *text, price: *amount, currency: *text, date: *date}}}}}
+      responses: *success
+  /instruments:
+    post:
+      summary: Map a local symbol to a provider exchange ticker
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [symbol, ticker, currency], properties: {symbol: *text, ticker: *text, currency: *text}}}}}
+      responses: *success
+  /preview:
+    post:
+      summary: Return rows, issues, destination, change, optional difference and confirm digest
+      parameters: [*space]
+      requestBody: &statement {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/Import'}}}}
+      responses: *success
+  /import:
+    post:
+      summary: Submit unchanged preview request with confirm digest; returns batch and count
+      parameters: [*space]
+      requestBody: *statement
+      responses: *success
+  /batches:
+    get: {summary: Import history, parameters: [*space], responses: *list}
+  /export:
+    get:
+      summary: Download all financial data of a space (browser session only, any member)
+      description: |
+        One table per file (CSV in a ZIP) or per sheet (XLSX): accounts, ownership,
+        transactions, imports, budgets, goals, instruments, prices, news_keywords
+        and broker_snapshots. Credentials and global reference rates are excluded.
+        CSV text starting with = + - @ tab or CR is prefixed with ' to prevent
+        formula execution; numeric columns are unchanged.
+      parameters:
+        - *space
+        - {name: format, in: query, required: true, schema: {type: string, enum: [csv, xlsx]}}
+      responses:
+        "200":
+          description: Attachment named open-wallet-YYYY-MM-DD.zip or .xlsx.
+          content:
+            application/zip: {schema: {type: string, format: binary}}
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {schema: {type: string, format: binary}}
+  /undo:
+    post:
+      summary: Reverse an entire import
+      parameters: [*space]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [batch], properties: {batch: *uuid}}}}}
+      responses: *success

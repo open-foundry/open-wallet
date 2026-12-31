@@ -1,0 +1,40 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.secrets/
+*.key
+*.pem
+*.p12
+*.mobileprovision
+
+# Private exports, statements and database backups
+/backups/
+/statements/
+*.csv
+*.pdf
+!examples/demo.csv
+*.dump
+*.dump.gpg
+*.sql.gz
+*.age
+
+# Go tools, builds and test output
+.cache/
+/bin/
+/server
+/mcp
+*.test
+coverage.out
+
+# Web dependencies and generated assets
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Local editor and OS files
+.idea/
+.vscode/
+*.log
+.DS_Store

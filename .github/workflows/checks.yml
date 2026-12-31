@@ -1,0 +1,100 @@
+name: checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Web, API and MCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Check Go formatting and dependencies
+        run: |
+          files=$(gofmt -l cmd integration internal migrations apps/web/embed.go)
+          if [ -n "$files" ]; then
+            echo "Run make fmt to format these files:"
+            echo "$files"
+            exit 1
+          fi
+          go mod download
+          go mod verify
+      - name: Type-check and build the embedded web app
+        working-directory: apps/web
+        run: npm ci && npm run build
+      - name: Install PDF extraction tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Build, vet and test with PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgres://postgres@127.0.0.1/postgres?sslmode=disable
+        run: |
+          go build ./...
+          go vet ./...
+          go test -race -count=1 ./...
+
+  containers:
+    name: Docker and Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the wallet stack
+        run: |
+          shellcheck integration/scalable/install.sh
+          docker compose config --quiet
+      - name: Start a fresh wallet and check its health
+        env:
+          OFFLINE: "true"
+        run: |
+          mkdir -m 710 .secrets
+          openssl rand -hex 32 > .secrets/db_password
+          sudo chgrp 1000 .secrets
+          docker build -t ghcr.io/open-foundry/open-wallet:ci .
+          WALLET_VERSION=ci docker compose up --pull never --wait --wait-timeout 120 app
+          docker compose exec -T app sc --version
+          curl --fail --silent --show-error http://127.0.0.1:8080/health
+
+  companion:
+    name: iPhone companion
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Liquid Glass APIs need the iOS 26 SDK.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Test Swift core
+        run: swift test
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build for the iOS simulator without signing
+        run: xcodebuild -project OpenWallet.xcodeproj -scheme OpenWallet -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

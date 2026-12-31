@@ -1,0 +1,54 @@
+name: OpenWallet
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  OpenWallet:
+    type: application
+    platform: iOS
+    sources: [App, Core]
+    info:
+      path: OpenWallet-Info.plist
+      properties:
+        CFBundleDisplayName: Open Wallet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: Canvas
+        UIAppFonts: [Onest-Variable.ttf]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
+        NSFaceIDUsageDescription: Open Wallet uses Face ID to protect your pairing and hide balances until you unlock.
+        NSLocalNetworkUsageDescription: Open Wallet connects to your own HTTPS wallet server on your home network to pair, read reports and save transactions.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.openwallet.local.companion
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SUPPORTS_MACCATALYST: NO
+    dependencies:
+      - sdk: AppIntents.framework
+  OpenWalletTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.openwallet.local.companion.tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: OpenWallet
+schemes:
+  OpenWallet:
+    build:
+      targets:
+        OpenWallet: all
+    test:
+      targets: [OpenWalletTests]

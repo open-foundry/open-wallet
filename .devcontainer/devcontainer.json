@@ -1,0 +1,15 @@
+{
+  "name": "Open Wallet",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "vscode",
+  "forwardPorts": [8080],
+  "initializeCommand": ["mkdir", "-p", "-m", "700", ".secrets", "apps/web/node_modules", "apps/web/dist"],
+  "postCreateCommand": "make deps build",
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go"]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: wallet
+      POSTGRES_USER: wallet
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "wallet", "-d", "wallet"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+  app:
+    image: ghcr.io/open-foundry/open-wallet:${WALLET_VERSION:-latest}
+    environment:
+      DATABASE_URL: postgres://wallet@db/wallet?sslmode=disable
+      PGPASSWORD_FILE: /run/secrets/db_password
+      OFFLINE: ${OFFLINE:-false}
+      SOURCE_URL: ${SOURCE_URL:-}
+      SCALABLE_ACCOUNT_ID: ${SCALABLE_ACCOUNT_ID:-}
+      SCALABLE_PORTFOLIO_ID: ${SCALABLE_PORTFOLIO_ID:-}
+    volumes:
+      - ./.secrets:/run/secrets:ro
+      - scalable_login:/home/broker/.config/scalable-cli
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WALLET_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=48m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "wallet", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+volumes:
+  data:
+  scalable_login:
+secrets:
+  db_password:
+    file: ./.secrets/db_password

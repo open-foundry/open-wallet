@@ -1,0 +1,8 @@
+date,amount,currency,note,category
+2026-07-02,1200,EUR,Consulting,Income
+2026-08-02,3200,EUR,Salary,Income
+2026-08-12,-1900,EUR,Apartment,Rent
+2026-09-04,-700,EUR,Weekend trip,Travel
+2026-10-02,2500,EUR,Project,Income
+2026-11-07,-300,EUR,Bike,Transport
+2026-12-02,-1900,EUR,Apartment,Rent

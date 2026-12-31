@@ -1,0 +1,47 @@
+name: open-wallet-dev
+services:
+  dev:
+    build: .
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+      - cache:/home/vscode/.cache
+      - modules:/workspace/apps/web/node_modules
+      - dist:/workspace/apps/web/dist
+      - socket:/var/run/postgresql
+    tmpfs:
+      - /workspace/.secrets
+    environment:
+      DATABASE_URL: postgres://wallet@/wallet?host=/var/run/postgresql
+      OFFLINE: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Newly created volumes are root-owned; the editor and builds run as vscode.
+    command:
+      - sh
+      - -ec
+      - |
+        chown vscode:vscode /home/vscode/.cache apps/web/node_modules apps/web/dist
+        exec sleep infinity
+  db:
+    image: postgres:17-bookworm
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_USER: wallet
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "wallet"]
+      interval: 2s
+      timeout: 4s
+      retries: 15
+volumes:
+  cache:
+  modules:
+  dist:
+  pgdata:
+  socket:

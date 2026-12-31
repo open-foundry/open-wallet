@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+.cache/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+OpenWallet-Info.plist
