@@ -73,7 +73,7 @@ jobs:
           openssl rand -hex 32 > .secrets/db_password
           sudo chgrp 1000 .secrets
           docker build -t ghcr.io/open-foundry/open-wallet:ci .
-          WALLET_VERSION=ci docker compose up --pull never --wait --wait-timeout 120 app
+          WALLET_VERSION=ci docker compose up --pull missing --wait --wait-timeout 120 app
           docker compose exec -T app sc --version
           curl --fail --silent --show-error http://127.0.0.1:8080/health
 
