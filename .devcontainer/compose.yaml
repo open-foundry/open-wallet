@@ -5,8 +5,7 @@ services:
     working_dir: /workspace
     volumes:
       - ..:/workspace:cached
-    tmpfs:
-      - /workspace/.secrets
+      - ../..:/mnt/projects
     environment:
       DATABASE_URL: postgres://wallet@/wallet?host=/var/run/postgresql
       OFFLINE: "true"

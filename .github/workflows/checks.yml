@@ -7,7 +7,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      server: ${{ steps.filter.outputs.server == 'true' || github.event_name == 'workflow_dispatch' }}
+      containers: ${{ steps.filter.outputs.containers == 'true' || github.event_name == 'workflow_dispatch' }}
+      companion: ${{ steps.filter.outputs.companion == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          base: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          filters: |
+            server:
+              - '.github/workflows/checks.yml'
+              - 'api/**'
+              - 'apps/web/**'
+              - 'cmd/**'
+              - 'go.mod'
+              - 'go.sum'
+              - 'internal/**'
+              - 'migrations/**'
+              - 'Makefile'
+            containers:
+              - '.github/workflows/checks.yml'
+              - 'Dockerfile'
+              - 'compose.yaml'
+              - 'integrations/scalable/**'
+              - 'api/**'
+              - 'apps/web/**'
+              - 'cmd/**'
+              - 'go.mod'
+              - 'go.sum'
+              - 'internal/**'
+              - 'migrations/**'
+            companion:
+              - '.github/workflows/checks.yml'
+              - 'apps/ios/**'
+
   server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     name: Web, API and MCP
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -19,20 +67,20 @@ jobs:
         ports: ["127.0.0.1:5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - name: Check Go formatting and dependencies
         run: |
-          files=$(gofmt -l cmd integration internal migrations apps/web/embed.go)
+          files=$(gofmt -l cmd integrations internal migrations apps/web/embed.go)
           if [ -n "$files" ]; then
             echo "Run make fmt to format these files:"
             echo "$files"
@@ -42,7 +90,7 @@ jobs:
           go mod verify
       - name: Type-check and build the embedded web app
         working-directory: apps/web
-        run: npm ci && npm run build
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
       - name: Install PDF extraction tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Build, vet and test with PostgreSQL
@@ -54,16 +102,18 @@ jobs:
           go test -race -count=1 ./...
 
   containers:
+    needs: changes
+    if: needs.changes.outputs.containers == 'true'
     name: Docker and Compose
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the wallet stack
         run: |
-          shellcheck integration/scalable/install.sh
+          shellcheck integrations/scalable/install.sh
           docker compose config --quiet
       - name: Start a fresh wallet and check its health
         env:
@@ -78,6 +128,8 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8080/health
 
   companion:
+    needs: changes
+    if: needs.changes.outputs.companion == 'true'
     name: iPhone companion
     runs-on: macos-latest
     timeout-minutes: 20
@@ -85,11 +137,11 @@ jobs:
       run:
         working-directory: apps/ios
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Liquid Glass APIs need the iOS 26 SDK.
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
       - name: Test Swift core

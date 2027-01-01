@@ -2,7 +2,7 @@ package wallet
 
 import (
 	"encoding/json"
-	"openwallet/integration/scalable"
+	"openwallet/integrations/scalable"
 	"os"
 	"path/filepath"
 	"strings"

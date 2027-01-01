@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+tone_instructions: >
+  Short and concrete. Point out real bugs, data loss, security issues, financial calculation
+  mistakes, auth problems and regressions, with why and how to fix. Skip style preferences.
+  If nothing is wrong, say so.
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  suggested_labels: false
+  suggested_reviewers: false
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+    base_branches:
+      - "main"
+      - "release-.*"
+    ignore_title_keywords:
+      - "wip"
+      - "skip review"
+
+  path_filters:
+    - "!**/node_modules/**"
+    - "!**/dist/**"
+    - "!**/build/**"
+    - "!**/*.lock"
+    - "!**/package-lock.json"
+    - "!apps/web/dist/**"
+    - "!apps/ios/OpenWallet.xcodeproj/**"
+    - "!apps/ios/OpenWallet.xcodeproj/project.xcworkspace/xcuserdata/**"
+
+  path_instructions:
+    - path: "apps/web/src/**/*.{ts,tsx}"
+      instructions: |
+        React + TypeScript Vite app. Financial data is private and shared across spaces.
+        Watch for lost or overwritten data, incorrect decimal/FX calculations, broken auth,
+        unsafe imports/exports, missing validation, stale reports and UI changes that hide
+        errors or destructive actions.
+    - path: "apps/ios/**/*.swift"
+      instructions: |
+        iPhone companion. Check Keychain handling, API auth, token refresh, response parsing,
+        private financial data exposure and behavior that diverges from the web wallet.
+    - path: "api/**"
+      instructions: |
+        Go API package. Check auth and permission checks, input validation, rate limits,
+        transaction/concurrency behavior, persistence errors and cross-user data leaks.
+    - path: "internal/wallet/**"
+      instructions: |
+        Core wallet logic. Check decimal precision, signed amounts, FX, transaction reversal,
+        ledger consistency, auth, reporting and migration behavior.
+    - path: "integrations/scalable/**"
+      instructions: |
+        Scalable broker integration. Check credential handling, response parsing, stale or
+        partial portfolio data, unsupported symbols and accidental broker API misuse.
+    - path: "migrations/**"
+      instructions: |
+        PostgreSQL migrations. Check reversibility where practical, existing data compatibility,
+        locking/long-running DDL risks and failed migration behavior.
+
+chat:
+  auto_reply: true

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"openwallet/integration/scalable"
+	"openwallet/integrations/scalable"
 	"os"
 	"time"
 

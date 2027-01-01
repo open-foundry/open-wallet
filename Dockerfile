@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /walle
 FROM debian:trixie-slim AS scalable
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
-COPY integration/scalable/install.sh /tmp/install.sh
+COPY integrations/scalable/install.sh /tmp/install.sh
 RUN sh /tmp/install.sh
 
 FROM debian:trixie-slim

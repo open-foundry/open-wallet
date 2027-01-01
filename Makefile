@@ -18,7 +18,7 @@ integration:
 	TEST_DATABASE_URL="$${DATABASE_URL:?Run make integration in the dev container}" go test -count=1 ./internal/wallet ./cmd/mcp
 
 fmt:
-	gofmt -w cmd integration internal migrations apps/web/embed.go
+	gofmt -w cmd integrations internal migrations apps/web/embed.go
 
 mcp:
 	go build -o bin/openwallet-mcp ./cmd/mcp

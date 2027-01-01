@@ -3,7 +3,7 @@
 !go.sum
 !cmd/
 !internal/
-!integration/
+!integrations/
 !migrations/
 !apps/web/
 apps/web/node_modules
