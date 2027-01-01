@@ -4,11 +4,7 @@ services:
     build: .
     working_dir: /workspace
     volumes:
-      - ..:/workspace
-      - cache:/home/vscode/.cache
-      - modules:/workspace/apps/web/node_modules
-      - dist:/workspace/apps/web/dist
-      - socket:/var/run/postgresql
+      - ..:/workspace:cached
     tmpfs:
       - /workspace/.secrets
     environment:
@@ -18,12 +14,7 @@ services:
       db:
         condition: service_healthy
     # Newly created volumes are root-owned; the editor and builds run as vscode.
-    command:
-      - sh
-      - -ec
-      - |
-        chown vscode:vscode /home/vscode/.cache apps/web/node_modules apps/web/dist
-        exec sleep infinity
+    command: sleep infinity
   db:
     image: postgres:17-bookworm
     network_mode: none
